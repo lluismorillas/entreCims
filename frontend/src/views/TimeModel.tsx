@@ -159,7 +159,12 @@ export default function TimeModel() {
           </>
         )}
         {history && outings.length < 2 && (
-          <p className="text-sm text-slate-400">Record at least two {label} to see how your pace changes.</p>
+          <section aria-labelledby="trend-title">
+            <h2 id="trend-title" className="mb-3 text-lg font-bold">
+              Your pace evolution
+            </h2>
+            <p className="text-sm text-slate-400">Record at least two {label} to see how your pace changes.</p>
+          </section>
         )}
 
         {history && history.versions.length > 0 && (

@@ -21,7 +21,7 @@ function App() {
     <div className="flex h-dvh flex-col md:flex-row">
       <nav
         aria-label="Main"
-        className="flex shrink-0 flex-wrap items-center gap-1 border-slate-800 bg-slate-900 p-2 text-sm max-md:border-b md:w-56 md:flex-col md:items-stretch md:border-r md:p-3">
+        className="flex shrink-0 flex-wrap items-center gap-1 border-slate-800 bg-slate-900 p-2 text-sm max-md:border-b md:w-max md:min-w-56 md:flex-col md:items-stretch md:border-r md:p-3">
         <span className="flex items-center gap-2 px-2 text-lg font-bold tracking-tight md:pt-1 md:pb-4">
           {/* Decorative: the name next to it already says what it is. */}
           <img src="/logo.jpg" alt="" className="size-8 rounded-lg" />
@@ -43,7 +43,7 @@ function App() {
           </NavLink>
         ))}
         {/* The one action of the app, so it gets the button treatment instead of a link row. */}
-        <NavLink to="/new" className="btn btn-primary flex items-center justify-center gap-2 max-md:ml-auto md:mt-4">
+        <NavLink to="/new" className="btn btn-primary flex items-center justify-center gap-2 whitespace-nowrap max-md:ml-auto md:mt-4">
           <Icon name="plus" />
           Import or draw a route
         </NavLink>

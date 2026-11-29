@@ -288,7 +288,7 @@ export default function RouteDetail() {
             attempt(async () => setRoute({ ...route, ...(await updateRoute(route.id, { type: e.target.value as RouteInfo["type"] })) }))
           }
         >
-          {(["hike", "trail", "run"] as const).map((t) => (
+          {(Object.keys(TYPE_LABEL) as RouteInfo["type"][]).map((t) => (
             <option key={t} value={t}>
               {TYPE_LABEL[t]}
             </option>
@@ -332,23 +332,25 @@ export default function RouteDetail() {
           )}
           {!editing && (
             <select
-              aria-label={`Add ${route.name} to a list`}
+              aria-label={`Add ${route.name} to a list or remove it from one`}
               value=""
               disabled={lists.length === 0}
+              // Choosing a list the route is already in takes it out.
               onChange={(e) =>
                 setLists(
                   lists.map((l) =>
-                    l.id === e.target.value && !l.routeIds.includes(route.id) ? { ...l, routeIds: [...l.routeIds, route.id] } : l,
+                    l.id !== e.target.value
+                      ? l
+                      : { ...l, routeIds: l.routeIds.includes(route.id) ? l.routeIds.filter((r) => r !== route.id) : [...l.routeIds, route.id] },
                   ),
                 )
               }
               className="mt-3 mr-2 text-sm"
             >
-              <option value="">{lists.length ? "Add to list…" : "No lists yet"}</option>
+              <option value="">{lists.length ? "Lists…" : "No lists yet"}</option>
               {lists.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.routeIds.includes(route.id) ? "✓ " : ""}
-                  {l.name}
+                  {l.routeIds.includes(route.id) ? `✓ ${l.name} (remove)` : `Add to ${l.name}`}
                 </option>
               ))}
             </select>
@@ -607,13 +609,12 @@ export default function RouteDetail() {
                         className="btn text-xs"
                         onClick={() =>
                           attempt(async () => {
-                            const next = p.manual_label != null ? null : !p.reached;
-                            const saved = await labelPeak(route.id, p.id, next);
+                            const saved = await labelPeak(route.id, p.id, !p.reached);
                             setRoute({ ...route, peaks: candidates.map((c) => (c.id === p.id ? saved : c)) });
                           })
                         }
                       >
-                        {p.manual_label != null ? "Undo correction" : p.reached ? "I did not reach it" : "I reached it"}
+                        {p.reached ? "I did not reach it" : "I reached it"}
                       </button>
                     </li>
                   ))}

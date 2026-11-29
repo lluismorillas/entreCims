@@ -190,7 +190,7 @@ Word = Annotated[
 
 class ActivityPatch(BaseModel):
     name: Word | None = None
-    type: Literal["hike", "trail_run", "run"] | None = None
+    type: Literal["hike", "trail_run", "run", "bike"] | None = None
     author: Text | None = None
     location: Text | None = None
     description: Text | None = None

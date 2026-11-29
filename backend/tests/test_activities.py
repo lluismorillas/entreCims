@@ -71,7 +71,9 @@ def test_patch_name_and_type(client):
     assert client.patch(url, json={"type": "hike"}).json()["type"] == "hike"
     patched = client.patch(url, json={"name": "  Renamed "}).json()
     assert (patched["name"], patched["type"]) == ("Renamed", "hike")
-    assert client.patch(url, json={"type": "bike"}).status_code == 422
+    assert client.patch(url, json={"type": "bike"}).json()["type"] == "bike"
+    assert client.get(f"{url}/deviations").status_code == 422
+    assert client.patch(url, json={"type": "swim"}).status_code == 422
     assert client.patch(url, json={"name": " "}).status_code == 422
 
 
@@ -109,6 +111,20 @@ def test_init_upgrades_an_older_database(tmp_path, monkeypatch):
     db.init()
     with db.session() as con:
         assert con.execute("SELECT tags, author FROM activities").fetchall() == []
+
+
+def test_init_lets_an_older_database_store_bikes(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DATA", tmp_path)
+    old = db.SCHEMA.replace("'run', 'bike')", "'run')")
+    with db.session() as con:
+        con.executescript(old)
+    db.init()
+    with db.session() as con:
+        con.execute(
+            "INSERT INTO activities(id, name, kind, type, file_hash, source_format,"
+            " original_path, distance_m) VALUES ('a', 'A', 'planned', 'bike', 'h', 'gpx', 'p', 1)"
+        )
+        assert con.execute("SELECT type FROM activities").fetchone()[0] == "bike"
 
 
 def test_fast_hike_is_flagged(client):

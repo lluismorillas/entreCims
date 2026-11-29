@@ -88,7 +88,7 @@ type Activity = {
   id: string;
   name: string;
   kind: "activity" | "planned";
-  type: "hike" | "trail_run" | "run";
+  type: "hike" | "trail_run" | "run" | "bike";
   started_at: string | null;
   distance_m: number;
   ascent_m: number | null;
@@ -116,8 +116,8 @@ export type RouteList = { id: string; name: string; routeIds: string[] };
 
 export const TYPE_LABEL = { hike: "Hiking", run: "Running", trail: "Trail", bike: "Bike" };
 
-// shortcut: drawn routes and lists live only in this browser, because the API schema has no
-// place for them (route drawing is a convenience outside the app's data model). Move both keys if that changes.
+// shortcut: lists live only in this browser, because the API schema has no place for them. Move the key if that changes.
+// "entrecims.drawn" holds routes drawn before they were saved on the server; they are still shown, read-only.
 function load<T>(key: string): T[] {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -133,20 +133,18 @@ function save(key: string, value: unknown) {
   }
 }
 
-/** Keeps about 400 points: enough for the map and the profile, small enough for localStorage. */
-export function simplify(points: number[][]) {
-  const step = Math.ceil(points.length / 400);
-  return points
-    .filter((_, i) => i % step === 0 || i === points.length - 1)
-    .map(([lon, lat, ele]) => [+lon.toFixed(5), +lat.toFixed(5), ...(ele == null ? [] : [Math.round(ele)])]);
-}
-
 /** crypto.randomUUID only exists over HTTPS or localhost; opened by LAN IP it is undefined. */
 export const newId = (): string =>
   crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
 
-export function saveDrawnRoute(route: RouteInfo) {
-  save("entrecims.drawn", [...load<RouteInfo>("entrecims.drawn"), route]);
+/** Stores a route drawn in the planner as a GPX without times, which the server reads as planned. Returns its id. */
+export async function saveDrawnRoute(track: number[][], edit: RouteEdit & { name: string }) {
+  const points = track.map(([lon, lat, ele]) => `<trkpt lat="${lat}" lon="${lon}">${ele == null ? "" : `<ele>${ele}</ele>`}</trkpt>`);
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="entreCims" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${points.join("")}</trkseg></trk></gpx>`;
+  const [result] = await importFiles([new File([gpx], "drawn.gpx", { type: "application/gpx+xml" })]);
+  if (!result.activity) throw new Error(result.error);
+  await updateRoute(result.activity.id, edit);
+  return result.activity.id;
 }
 
 /** The part of a route the user can change after importing it, and what follows from it. */
@@ -182,7 +180,8 @@ function toRoute(a: Activity, line: number[][]): RouteInfo {
     photos: a.photos,
     peaks: a.peaks,
     peaksStatus: a.peaks_status,
-    source: "uploaded",
+    // The server does not keep where a planned track came from: a file or the planner.
+    source: planned ? undefined : "uploaded",
     line,
   };
 }
@@ -206,11 +205,32 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** Moves the planned routes drawn before they were saved on the server, and points the lists at their new ids. */
+async function moveDrawnRoutes() {
+  const kept: RouteInfo[] = [];
+  for (const r of load<RouteInfo>("entrecims.drawn")) {
+    try {
+      // A drawn route marked as completed stays here: the server only keeps completed outings with their times.
+      if (r.kind !== "planned") throw new Error();
+      const { name, type, author, location, description, tags } = r;
+      const id = await saveDrawnRoute(r.line, { name, type, author: author ?? undefined, location, description, tags });
+      save("entrecims.lists", load<RouteList>("entrecims.lists").map((l) => ({ ...l, routeIds: l.routeIds.map((x) => (x === r.id ? id : x)) })));
+    } catch {
+      kept.push(r);
+    }
+  }
+  save("entrecims.drawn", kept);
+}
+// Once per page load: run twice at the same time, the second run would upload the same routes again.
+let moved: Promise<void> | undefined;
+
 /** Every route: the activities of the API, then the ones drawn in this browser. */
 export function useRoutes() {
   const [routes, setRoutes] = useState<RouteInfo[] | null>(null);
   useEffect(() => {
-    api("activities")
+    moved ??= moveDrawnRoutes();
+    moved
+      .then(() => api("activities"))
       // Without the server the drawn routes still show.
       .catch(() => [])
       .then((activities: Activity[]) =>

@@ -428,6 +428,8 @@ def deviations(activity_id: str) -> dict:
         raise HTTPException(
             422, "Only recorded outings with elevation can be compared with the model."
         )
+    if activity["type"] not in METHOD:
+        raise HTTPException(422, "Bike rides have no time model.")
     stats = analyse(
         [
             Point(r["lat"], r["lon"], r["ele_m"], datetime.fromisoformat(r["time"]))

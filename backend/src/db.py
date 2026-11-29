@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS activities(
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('activity', 'planned')),
-    type TEXT NOT NULL CHECK (type IN ('hike', 'trail_run', 'run')),
+    type TEXT NOT NULL CHECK (type IN ('hike', 'trail_run', 'run', 'bike')),
     file_hash TEXT NOT NULL UNIQUE,
     source_format TEXT NOT NULL,
     original_path TEXT NOT NULL,  -- relatiu al directori de dades
@@ -103,6 +103,20 @@ def init() -> None:
             con.execute(
                 "ALTER TABLE time_models ADD COLUMN type TEXT NOT NULL DEFAULT 'hike'"
             )
+        # Bases de dades d'abans de les rutes en bici. Canviar un CHECK no toca les dades
+        # desades, i SQLite permet fer-ho editant l'esquema (sqlite.org/lang_altertable.html).
+        (old,) = con.execute(
+            "SELECT sql FROM sqlite_master WHERE name = 'activities'"
+        ).fetchone()
+        if "'bike'" not in old:
+            con.execute("PRAGMA writable_schema = ON")
+            con.execute(
+                "UPDATE sqlite_master SET sql = ? WHERE name = 'activities'",
+                (old.replace("'trail_run', 'run')", "'trail_run', 'run', 'bike')", 1),),
+            )
+            (version,) = con.execute("PRAGMA schema_version").fetchone()
+            con.execute(f"PRAGMA schema_version = {version + 1}")
+            con.execute("PRAGMA writable_schema = OFF")
 
 
 @contextmanager

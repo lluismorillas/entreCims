@@ -12,9 +12,7 @@ import {
   duration,
   importFiles,
   km,
-  newId,
   saveDrawnRoute,
-  simplify,
   trackStats,
   useLists,
   useRoutes,
@@ -41,12 +39,9 @@ const EMPTY = {
   name: "",
   author: "",
   location: "",
-  date: "",
   description: "",
   tags: "",
-  difficulty: "" as "" | NonNullable<RouteInfo["difficulty"]>,
   type: "hike" as RouteInfo["type"],
-  completed: false,
   listIds: [] as string[],
 };
 
@@ -238,8 +233,9 @@ export default function NewRoute() {
   const stats = track.length > 1 ? trackStats(track) : null;
   const straight = legs.filter((l) => l.failed).length;
   const offline = legs.some((l) => l.offline);
-  // A drawn route marked as done has no recorded time, and an estimate would not be honest.
-  const totalS = form.completed ? null : (stats?.totalS ?? null);
+  const totalS = stats?.totalS ?? null;
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   async function importAll(files: File[]) {
     if (!files.length) return;
@@ -261,29 +257,26 @@ export default function NewRoute() {
       <form
         aria-label="New route"
         className="max-h-[55%] shrink-0 space-y-4 overflow-y-auto border-slate-800 bg-slate-900 p-4 text-sm md:max-h-none md:w-80 md:border-r"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (!stats || busy) return;
-          const id = newId();
-          saveDrawnRoute({
-            id,
-            name: form.name.trim(),
-            author: form.author.trim() || null,
-            type: form.type,
-            kind: form.completed ? "recorded" : "planned",
-            source: "drawn",
-            location: form.location.trim() || undefined,
-            description: form.description.trim() || undefined,
-            tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
-            start: [track[0][0], track[0][1]],
-            date: form.date || null,
-            ...stats,
-            difficulty: form.difficulty || stats.difficulty,
-            totalS,
-            line: simplify(track),
-          });
-          setLists(lists.map((l) => (form.listIds.includes(l.id) ? { ...l, routeIds: [...l.routeIds, id] } : l)));
-          navigate(`/routes/${id}`);
+          if (!stats || busy || saving) return;
+          setSaving(true);
+          setSaveError("");
+          try {
+            const id = await saveDrawnRoute(track, {
+              name: form.name.trim(),
+              author: form.author.trim(),
+              type: form.type,
+              location: form.location.trim(),
+              description: form.description.trim(),
+              tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
+            });
+            setLists(lists.map((l) => (form.listIds.includes(l.id) ? { ...l, routeIds: [...l.routeIds, id] } : l)));
+            navigate(`/routes/${id}`);
+          } catch (e) {
+            setSaveError(e instanceof Error ? e.message : "The route could not be saved.");
+            setSaving(false);
+          }
         }}
       >
         <section aria-labelledby="import" className="space-y-2">
@@ -368,7 +361,7 @@ export default function NewRoute() {
               <dd>{busy ? "…" : km(stats?.distanceM ?? 0)}</dd>
             </div>
             <div>
-              <dt>{form.completed ? "Duration" : "Estimated duration"}</dt>
+              <dt>Estimated duration</dt>
               <dd>{busy ? "…" : totalS ? duration(totalS) : "–"}</dd>
             </div>
             <div>
@@ -396,10 +389,6 @@ export default function NewRoute() {
             <input value={form.location} onChange={set("location")} placeholder="e.g. Setcases, Ripollès" className="w-full" />
           </label>
           <label className="block">
-            <span className={label}>Date</span>
-            <input type="date" value={form.date} onChange={set("date")} className="w-full" />
-          </label>
-          <label className="block">
             <span className={label}>Describe your route</span>
             <textarea rows={4} value={form.description} onChange={set("description")} className="w-full" />
           </label>
@@ -407,30 +396,15 @@ export default function NewRoute() {
             <span className={label}>Tags (comma separated)</span>
             <input value={form.tags} onChange={set("tags")} className="w-full" />
           </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className={label}>Difficulty</span>
-              <select value={form.difficulty} onChange={set("difficulty")} className="w-full">
-                <option value="">Auto{stats?.difficulty ? ` (${stats.difficulty})` : ""}</option>
-                <option value="easy">Easy</option>
-                <option value="moderate">Moderate</option>
-                <option value="hard">Hard</option>
-              </select>
-            </label>
-            <label className="block">
-              <span className={label}>Category</span>
-              <select value={form.type} onChange={set("type")} className="w-full">
-                {Object.entries(TYPE_LABEL).map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={form.completed} onChange={(e) => setForm({ ...form, completed: e.target.checked })} className="size-4 accent-sky-400" />
-            Completed (leave off for a planned route)
+          <label className="block">
+            <span className={label}>Category</span>
+            <select value={form.type} onChange={set("type")} className="w-full">
+              {Object.entries(TYPE_LABEL).map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
 
@@ -455,8 +429,13 @@ export default function NewRoute() {
           </fieldset>
         )}
 
-        <button disabled={!stats || busy || !form.name.trim()} className="btn btn-primary w-full">
-          Save route
+        {saveError && (
+          <p role="alert" className="text-red-400">
+            {saveError}
+          </p>
+        )}
+        <button disabled={!stats || busy || saving || !form.name.trim()} className="btn btn-primary w-full">
+          {saving ? "Saving…" : "Save route"}
         </button>
       </form>
       <div className="min-h-0 flex-1">

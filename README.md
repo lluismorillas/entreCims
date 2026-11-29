@@ -36,6 +36,8 @@ On the first start the server downloads the peaks of Catalonia from OpenStreetMa
 
 All your data (database, original files and photos) lives in the `data` Docker volume. To make a backup just copy the volume.
 
+To stop the app, run `docker stop entrecims-app-1`. To start it again later, run `docker start entrecims-app-1`: there is no need to rebuild, and your data stays in the volume. The name comes from the project folder, so if you cloned it under another name, check it with `docker ps -a`.
+
 ### Configuration
 
 Server (environment variables of the `app` service in `compose.yaml`):

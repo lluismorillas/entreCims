@@ -19,7 +19,7 @@ from importers import MAX_BYTES, TrackError, parse
 router = APIRouter(prefix="/api/activities")
 
 # avisa si una sortida 'hike' va més de pressa que això.
-HIKE_MAX_KMH = float(os.environ.get("ENTRECIMS_HIKE_MAX_KMH", "6"))
+HIKE_MAX_KMH = float(os.environ.get("ENTRECIMS_HIKE_MAX_KMH", "8"))
 
 
 def _public(row) -> dict:

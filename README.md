@@ -44,9 +44,9 @@ Server (environment variables of the `app` service in `compose.yaml`):
 
 | Variable | Default | What it does |
 |---|---|---|
-| `ENTRECIMS_PEAKS_REGION` | `Catalunya` | OpenStreetMap area whose peaks are downloaded on the first start. Empty: none. |
+| `ENTRECIMS_PEAKS_REGION` | `Catalunya` | OpenStreetMap area whose peaks are downloaded on the first start of the app. Empty: none. |
 | `ENTRECIMS_OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | Overpass server for the peaks. |
-| `ENTRECIMS_HIKE_MAX_KMH` | `6` | A hike faster than this gets a "probably a run" warning. |
+| `ENTRECIMS_HIKE_MAX_KMH` | `8` | A hike faster than this gets a "probably a run" warning. |
 | `ENTRECIMS_HALF_LIFE_DAYS` | `180` | How fast old outings lose weight in the time model. |
 | `ENTRECIMS_DATA` | `/data` | Data directory. |
 
@@ -90,10 +90,7 @@ cd frontend && npm run dev                                     # open http://loc
 |---|---|
 | <http://localhost:8000/docs> | Interactive documentation (Swagger UI): every endpoint with its parameters and answers, and a **Try it out** button to call it from the browser. |
 | <http://localhost:8000/redoc> | The same documentation in a format for reading (ReDoc). |
-| <http://localhost:8000/openapi.json> | The machine-readable description (OpenAPI 3.1), to generate clients or import into tools such as Postman or Bruno. |
 
-- **Try it out** works on your real data: a `DELETE` really deletes.
-- The two documentation pages load their scripts from a CDN, so they need internet, even though the API itself does not.
 - They are on the backend's port (8000), not on the Vite port (5173). The same addresses work with the Docker install.
 
 - The development backend and the Docker container both use port 8000: stop the container first with `docker compose stop`.
@@ -116,28 +113,28 @@ entreCims runs on your computer, but some of its data comes from open online ser
 
 | Part | Technology | What it does |
 |---|---|---|
-| Map | [MapLibre GL JS](https://maplibre.org/) with [OpenStreetMap tiles](https://tile.openstreetmap.org/) | Draws the map in the browser, with your tracks and peaks on top. The map itself is a set of small images (*tiles*) downloaded as you move. |
+| Map | [MapLibre GL JS](https://maplibre.org/) with [OpenStreetMap tiles](https://tile.openstreetmap.org/) | Draws the map in the browser, with your tracks and peaks. The map itself is a set of small images (*tiles*) downloaded as you move. |
 | 3D relief and shading | [Mapterhorn](https://mapterhorn.com/) elevation tiles | Tiles that hold altitudes instead of pictures. MapLibre uses them to lift the map into 3D terrain and to shade the slopes. |
 | Reading tracks | [gpxpy](https://github.com/tkrajina/gpxpy), [fitdecode](https://github.com/polyvertex/fitdecode), [defusedxml](https://github.com/tiran/defusedxml) | Read GPX, FIT (Garmin and others) and TCX files. defusedxml protects against malicious files. |
 | Peaks | OSM peaks (`natural=peak`) downloaded with the [Overpass API](https://overpass-api.de/) | Overpass is a search service for OSM data: it returns every peak with its name and altitude in an area. They are saved in the local database, so it is only used for downloads. The decision whether you reached a peak is entreCims' own code (see below). |
 | Route planner | [Valhalla](https://github.com/valhalla/valhalla), public FOSSGIS server | A routing engine, like the one behind a car GPS but for walking (`pedestrian`) or cycling on OSM paths. You place points on the map, and Valhalla returns the path that joins them along real trails (`/route`), plus the altitude of each point (`/height`) for the elevation profile and the time estimate. Without it, the planner can only draw straight lines. |
-| Photos | [Pillow](https://python-pillow.org/) | Reads each photo's position and time (EXIF) to place it on the track. |
-| Time prediction | Own code, based on [Tobler's hiking function](https://en.wikipedia.org/wiki/Tobler%27s_hiking_function) and [Naismith's rule](https://en.wikipedia.org/wiki/Naismith%27s_rule) | Learns your speed from your outings (see below). |
-| Server | Python, [FastAPI](https://fastapi.tiangolo.com/), SQLite | The API and the database, a single file. |
-| Interface | [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/) | The web pages. |
-| Packaging | Docker and Compose | The whole app in one container. |
+| Photos | [Pillow](https://python-pillow.org/) | Reads each photo's position and time (EXIF) to try to place it on the track. |
+| Time prediction | Own code, based on [Tobler's hiking function](https://en.wikipedia.org/wiki/Tobler%27s_hiking_function) and [Naismith's rule](https://en.wikipedia.org/wiki/Naismith%27s_rule) | Learns your speed from your previus tracks. |
+| Server | Python, [FastAPI](https://fastapi.tiangolo.com/), SQLite | The API, and a database that is just one file on disk (no separate database server). |
+| Interface | [React](https://react.dev/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/) | UI |
+| Packaging | Docker and Compose | Contains the whole app |
 
 Each online service can be replaced by your own or turned off (see [Configuration](#configuration)), and the planner can use your own Valhalla (see [below](#your-own-valhalla-optional)).
 
 ### Peak detection
 
-A peak counts as reached when the track **passes close** to it (measured against the track's segments, not just its points), **reaches its altitude** (within a margin, using a light median filter, because strong smoothing lowers summits), and the peak is a **local high point** of the profile. Very close passes skip the last test, so flat summits, ridge points and pinnacles beside the path still count; farther passes need it, which rules out paths that skirt a summit.
+A peak counts as reached when the track **passes close** to it (measured against the track's segments, not just its points), **reaches its altitude** (within a margin, using a light median filter, because strong smoothing lowers summits), and the peak is a **local high point** of the profile. Very close passes skip the last test (local high), so flat summits, ridge points and pinnacles beside the path still count as a reached peak.
 
-Tested on 152 hand-labelled (outing, peak) pairs, tuned on one half of the peaks and evaluated on the other: **precision 0.92, recall 0.71, F1 0.80**, against 0.79 for `trailscan`'s rule, 0.74 for Summit Bag's and 0.71 for `intervals-summits`'s. See [`docs/evaluation.md`](docs/evaluation.md).
+Tested on 152 hand-labelled peaks, tuned on one half of the peaks and evaluated on the other: **precision 0.92**, meaning that about 92 of every 100 peaks the app marks as reached really were reached. The rules of other tools score lower on the same peaks: 0.81 for `trailscan`, 0.67 for Summit Bag and 0.60 for `intervals-summits`. Some real peaks are still missed (recall 0.71), so check the list if one is missing. See [`docs/evaluation.md`](docs/evaluation.md).
 
 ### Time models
 
-Each type of outing has a model of its own, trained only on your outings of that type, and each one predicts with the method that won in the evaluation:
+Each type of track has a model of its own, trained on your tracks of that type, and each one predicts with the method that won in the evaluation:
 
 | Type | Method | Moving-time error (leave-one-out MAPE) |
 |---|---|---|
